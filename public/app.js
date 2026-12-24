@@ -180,7 +180,7 @@ async function hydrateNav() {
 
 function connectRealtime() {
   const token = auth.token()
-  if (!token || !('WebSocket' in window)) return
+  if (!window.__CNODESHARE_REALTIME__ || !token || !('WebSocket' in window)) return
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws'
   const socket = new WebSocket(`${protocol}://${location.host}/ws?token=${encodeURIComponent(token)}`)
   const ping = setInterval(() => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping' })) }, 25000)

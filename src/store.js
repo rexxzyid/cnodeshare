@@ -24,7 +24,7 @@ async function readJson(file, fallback = {}) {
     jsonCache.set(file, { mtimeMs: stat.mtimeMs, value })
     return clone(value)
   } catch (error) {
-    if (error.code === 'ENOENT' || error instanceof SyntaxError) return clone(fallback)
+    if (error instanceof SyntaxError || ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS'].includes(error.code)) return clone(fallback)
     throw error
   }
 }
@@ -55,19 +55,22 @@ async function listJson(dir) {
     const files = await fs.readdir(dir, { withFileTypes: true })
     return files.filter(v => v.isFile() && v.name.endsWith('.json')).map(v => path.join(dir, v.name))
   } catch (error) {
-    if (error.code === 'ENOENT') return []
+    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS'].includes(error.code)) return []
     throw error
   }
 }
 
 export async function initStore() {
-  await Promise.all([
+  const results = await Promise.allSettled([
     ensureDir(config.usersDir),
     ensureDir(config.codesDir),
     ensureDir(config.threadsDir),
     ensureDir(config.notificationsDir),
     ensureDir(config.profilePicturesDir)
   ])
+  for (const result of results) {
+    if (result.status === 'rejected') console.warn(`WARNING: data directory unavailable: ${result.reason?.message || result.reason}`)
+  }
 }
 
 export async function getUser(username) {
@@ -247,24 +250,29 @@ export async function updateBadges(username) {
 }
 
 export async function ensureAdmin() {
-  const existing = await getUser(config.adminUsername)
-  if (existing) return existing
-  const user = {
-    id: randomUUID(),
-    username: config.adminUsername,
-    email: config.adminEmail,
-    password_hash: await bcrypt.hash(config.adminPassword, 12),
-    created_at: new Date().toISOString(),
-    badges: ['admin', 'verified', 'legend'],
-    is_admin: true,
-    verified_by_admin: true,
-    auth_provider: 'local',
-    profile_picture: null,
-    followers: [],
-    following: []
+  try {
+    const existing = await getUser(config.adminUsername)
+    if (existing) return existing
+    const user = {
+      id: randomUUID(),
+      username: config.adminUsername,
+      email: config.adminEmail,
+      password_hash: await bcrypt.hash(config.adminPassword, 12),
+      created_at: new Date().toISOString(),
+      badges: ['admin', 'verified', 'legend'],
+      is_admin: true,
+      verified_by_admin: true,
+      auth_provider: 'local',
+      profile_picture: null,
+      followers: [],
+      following: []
+    }
+    await saveUser(user.username, user)
+    return user
+  } catch (error) {
+    console.warn(`WARNING: admin initialization skipped: ${error.message}`)
+    return null
   }
-  await saveUser(user.username, user)
-  return user
 }
 
 export async function platformStats() {

@@ -8,6 +8,7 @@ Antarmuka memakai gaya neobrutalism: border tebal, hard shadow, aksen warna soli
 
 - [Requirement](#requirement)
 - [Install](#install)
+- [Deploy ke Vercel](#deploy-ke-vercel)
 - [Struktur halaman](#struktur-halaman)
 - [Environment](#environment)
 - [Cloudflare Tunnel](#cloudflare-tunnel)
@@ -60,6 +61,42 @@ Cek sintaks seluruh modul:
 ```bash
 npm run check
 ```
+
+## Deploy ke Vercel
+
+Repo ini bisa diimpor langsung ke Vercel sebagai aplikasi Express serverless. `vercel.json` mengarahkan semua route ke `api/index.js`, dan handler itu memakai aplikasi Express penuh yang sama dengan mode lokal.
+
+Pengaturan project di dashboard Vercel:
+
+| Pengaturan | Nilai |
+| --- | --- |
+| Framework Preset | `Other` |
+| Root Directory | `./` |
+| Build Command | kosong |
+| Output Directory | kosong |
+| Install Command | default |
+
+Isi environment variable berikut di Vercel sebelum deploy production:
+
+```env
+PUBLIC_BASE_URL=https://domain-kamu.vercel.app
+SECRET_KEY=ganti-dengan-secret-acak-yang-panjang
+ADMIN_USERNAME=ganti-username-admin
+ADMIN_PASSWORD=ganti-password-admin-yang-kuat
+ADMIN_EMAIL=admin@domain-kamu.example
+ENABLE_CODE_RUNNER=false
+```
+
+`PUBLIC_BASE_URL` harus sama dengan domain production final, terutama bila Google OAuth dipakai. Untuk Google OAuth tambahkan juga `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan `GOOGLE_REDIRECT_URI=https://domain-kamu.vercel.app/auth/google/callback`. Variabel Cloudflare Access hanya diperlukan bila fitur itu memang diaktifkan.
+
+Batas deployment Vercel:
+
+- Data JSON ditulis ke `/tmp/cnodeshare-data`. Data itu **ephemeral**: bisa hilang saat function instance diganti dan tidak dibagikan antar-instance. Akun, paste, notifikasi, dan foto profil belum awet sampai storage dipindah ke database/object storage eksternal.
+- WebSocket realtime dimatikan pada mode Vercel karena function serverless tidak menyediakan koneksi persisten. Halaman dan API HTTP tetap berjalan, tetapi notifikasi/broadcast realtime tidak dikirim.
+- Code runner selalu dimatikan pada mode Vercel dan endpoint `/api/run-code` menjawab `501`.
+- Untuk data awet, WebSocket, dan code runner, jalankan aplikasi sebagai proses Node.js persisten di VPS/container, atau migrasikan storage dan realtime ke layanan eksternal.
+
+Sesudah env terisi, lakukan redeploy dari dashboard Vercel lalu cek `/`, `/search`, `/users`, dan `/health`.
 
 ## Struktur halaman
 
@@ -488,6 +525,8 @@ Contoh response:
 
 ```text
 codeshare-node22/
+├── api/
+│   └── index.js
 ├── src/
 │   ├── cloudflare.js
 │   ├── config.js
@@ -511,5 +550,7 @@ codeshare-node22/
 ├── .env.example
 ├── Dockerfile
 ├── ecosystem.config.cjs
-└── package.json
+├── package.json
+├── package-lock.json
+└── vercel.json
 ```

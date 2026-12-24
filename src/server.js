@@ -2,6 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 import express from 'express'
 import nunjucks from 'nunjucks'
 import multer from 'multer'
@@ -69,6 +70,7 @@ env.addFilter('day', value => {
 })
 env.addFilter('initial', value => String(value || '?').slice(0, 1).toUpperCase())
 env.addFilter('json', value => JSON.stringify(value))
+env.addGlobal('realtime_enabled', !config.isVercel)
 app.set('view engine', 'html')
 
 app.use(cloudflareAccess())
@@ -141,7 +143,15 @@ async function renderPaste(req, res, pasteId) {
 
 app.get('/health', async (req, res) => {
   const stats = await platformStats()
-  res.json({ status: 'healthy', runtime: `node ${process.version}`, storage: 'json_files', cloudflare: cloudflareStatus(), ...stats })
+  res.json({
+    status: 'healthy',
+    runtime: `node ${process.version}`,
+    storage: config.isVercel ? 'tmp_ephemeral' : 'json_files',
+    realtime: config.isVercel ? 'disabled_serverless' : 'websocket',
+    code_runner: config.enableCodeRunner,
+    cloudflare: cloudflareStatus(),
+    ...stats
+  })
 })
 
 app.get('/', (req, res) => res.render('index.html'))
@@ -306,6 +316,7 @@ app.post('/api/thread', requireUser, form, async (req, res) => {
 })
 
 app.post('/api/run-code', runnerLimiter, async (req, res) => {
+  if (config.isVercel) return res.status(501).json({ detail: 'Code runner tidak tersedia pada deployment Vercel serverless.' })
   const code = String(req.body.code || '')
   if (!code.trim()) return res.status(400).json({ detail: 'No code provided' })
   const result = await executeCode(code, req.body.language || 'text')
@@ -542,9 +553,16 @@ app.use((error, req, res, next) => {
   res.status(500).render('error.html', { status: 500, message: 'Terjadi kesalahan pada server.' })
 })
 
-initRealtime(server)
-server.listen(config.port, config.host, () => {
-  console.log(`CodeShare Node.js ${process.version} running at http://${config.host}:${config.port}`)
-  console.log(`Public base URL: ${config.publicBaseUrl}`)
-  if (config.cfAccessEnabled) console.log(`Cloudflare Access active for: ${config.cfAccessProtectedPaths.join(', ')}`)
-})
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+
+if (isDirectRun && !config.isVercel) {
+  initRealtime(server)
+  server.listen(config.port, config.host, () => {
+    console.log(`CodeShare Node.js ${process.version} running at http://${config.host}:${config.port}`)
+    console.log(`Public base URL: ${config.publicBaseUrl}`)
+    if (config.cfAccessEnabled) console.log(`Cloudflare Access active for: ${config.cfAccessProtectedPaths.join(', ')}`)
+  })
+}
+
+export { app }
+export default app
