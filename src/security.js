@@ -34,7 +34,7 @@ export async function optionalUser(req) {
 
 export async function requireUser(req, res, next) {
   const user = await optionalUser(req)
-  if (!user) return res.status(401).json({ detail: 'Invalid or missing token' })
+  if (!user || user.username !== config.adminUsername) return res.status(401).json({ detail: 'Invalid or missing token' })
   req.user = user
   next()
 }

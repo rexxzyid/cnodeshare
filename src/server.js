@@ -157,7 +157,7 @@ app.get('/health', async (req, res) => {
 app.get('/', (req, res) => res.render('index.html'))
 app.get('/search', (req, res) => res.render('search.html'))
 app.get('/login', (req, res) => res.render('login.html'))
-app.get('/signup', (req, res) => res.render('signup.html'))
+app.get('/signup', (req, res) => res.redirect('/login'))
 app.get('/create', (req, res) => res.render('create.html'))
 app.get('/dashboard', (req, res) => res.render('dashboard.html'))
 app.get('/feed', (req, res) => res.render('feed.html'))
@@ -197,8 +197,9 @@ app.get('/auth/google/callback', async (req, res) => {
     if (!infoResponse.ok) throw new Error('Google user info failed')
     const google = await infoResponse.json()
     const users = await allUsers()
-    let user = users.find(v => v.google_id === google.id || v.email === google.email)
-    if (!user) {
+    let user = users.find(v => v.username === config.adminUsername && (v.google_id === google.id || v.email === google.email))
+    if (!user) return res.redirect('/login?error=owner_only')
+    if (false) {
       const base = String(google.email || 'user').split('@')[0].replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 24) || 'user'
       let username = base
       let i = 1
@@ -225,6 +226,7 @@ app.get('/auth/google/callback', async (req, res) => {
 })
 
 app.post('/api/signup', authLimiter, form, async (req, res) => {
+  return res.status(403).json({ detail: 'Pendaftaran ditutup. Situs ini khusus pemilik.' })
   const username = String(req.body.username || '').trim()
   const email = String(req.body.email || '').trim().toLowerCase()
   const password = String(req.body.password || '')
